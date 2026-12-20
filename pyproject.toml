@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aiagentpm"
 version = "0.1.0"
-description = "Local operations dashboard for AI agent work"
+description = "Local project management dashboard for AI agents across Git repositories"
 requires-python = ">=3.12"
 dependencies = []
 readme = "README.md"
@@ -13,6 +13,8 @@ license = {file = "LICENSE"}
 
 [project.urls]
 Homepage = "https://aiagent.pm/"
+Documentation = "https://aiagent.pm/docs/"
+Demo = "https://aiagent.pm/demo/"
 Repository = "https://github.com/FlorianBansac/aiagentpm"
 Issues = "https://github.com/FlorianBansac/aiagentpm/issues"
 
