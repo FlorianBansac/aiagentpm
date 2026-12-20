@@ -1,0 +1,27 @@
+{
+  "python": "3.14.4",
+  "platform": "win32",
+  "projects": 10,
+  "report_files": 10000,
+  "records": {
+    "agent": 100,
+    "artifact": 10000,
+    "event": 70000,
+    "project": 10,
+    "run": 10000,
+    "task": 10000
+  },
+  "record_total": 100110,
+  "generation_seconds": 5.3332,
+  "initial_index_seconds": 61.3239,
+  "warm_start_seconds": 0.0027,
+  "dashboard_query_seconds": 0.5645,
+  "filtered_task_query_seconds": 0.154,
+  "dashboard_browser_seconds": 1.04,
+  "search_seconds": 0.03,
+  "incremental_changed_files": 100,
+  "incremental_sync_seconds": 2.8497,
+  "unchanged_sync_seconds": 1.031,
+  "peak_process_mib": 72.15,
+  "sqlite_mib": 144.12
+}

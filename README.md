@@ -1,0 +1,111 @@
+# aiagent.pm
+
+aiagent.pm brings human requests, blockers, decisions and important outputs across repositories into one local workspace. Agents work independently. The dashboard never schedules work or controls whether an agent can proceed.
+
+## What updates automatically
+
+While the server runs, periodic sync checks connected sources every five minutes by default. Change the interval in Settings or sync manually. Existing Markdown records and optional [dedicated runtime logs](docs/PROTOCOL.md#passive-observation) require no extra prompts or model calls. Unreported activity remains unknown. Settings → Monitoring health shows coverage and missing sources.
+
+Start with **Needs me** on Home. Use **Activity** to catch up since your last review and **Goals** to compare project evidence. Bookmarks, reminders and review status stay on this computer. Recording an explicit task action uses the repository decision ledger.
+
+The runtime uses Python's standard library and native browser modules. `python scripts/check_size.py` measures the packaged source separately from local fixtures, indexes, browser tooling and screenshots.
+
+![The local dashboard with three fictional projects](https://raw.githubusercontent.com/FlorianBansac/aiagentpm/main/docs/screenshots/desktop-todo-list.png)
+
+## Your repositories stay private
+
+- Everything runs on your computer. There is no account, server or telemetry. The network is used for Git, the GitHub description and visibility of connected repositories, and any connector you run.
+- Records from one project are never written to another. Briefs and decisions go only to the repository they came from.
+- Before each commit to GitHub, aiagent.pm confirms that the repository is private. If it is public, or GitHub cannot confirm, nothing is written until you allow it in Settings.
+- The data folder contains copies of your repositories. It ignores itself in Git. Exported reports name the projects they include, so check them before sharing.
+
+See [security and privacy](docs/SECURITY.md) for details and limits.
+
+## Install
+
+Requires Python 3.12+ and Git on your PATH. Tested on Windows. Use the GitHub instructions below until the first [PyPI release](https://pypi.org/project/aiagentpm/) is live.
+
+```bash
+pip install aiagentpm
+```
+
+## Run
+
+```bash
+aiagentpm
+```
+
+<details>
+<summary>Install from GitHub</summary>
+
+```bash
+git clone https://github.com/FlorianBansac/aiagentpm
+cd aiagentpm
+pip install .
+aiagentpm
+```
+
+To update a source install, run `git pull` and `pip install .` in that folder. For development use `pip install -e .`. To run directly from the checkout without installing, use `python -m aiagentpm`.
+
+</details>
+
+For a PyPI install, update with `pip install --upgrade aiagentpm`. If your Python installation requires a virtual environment, activate one before installing and running the app. If the launcher is missing from PATH, run `python -m aiagentpm` in the same environment.
+
+The dashboard opens in your browser at port 8765, or the next free port. The link it prints carries a private key for this launch: only a browser that opened that link can use the dashboard. Run `aiagentpm` again to reopen it. Stop it with Ctrl+C. `aiagentpm` is shorthand for `aiagentpm serve`; add `--port 8766` or `--no-browser` if needed.
+
+Data is stored in `%LOCALAPPDATA%\aiagentpm` on Windows, `~/Library/Application Support/aiagentpm` on macOS, and `~/.local/share/aiagentpm` or `XDG_DATA_HOME` on Linux. To keep an existing data folder, set the `AIAGENTPM_DATA` user environment variable to it once. For one run only, pass `--data-dir PATH` before the command. Don't move a data folder that has GitHub connections, because the index stores their absolute paths.
+
+Windows has no built-in IANA timezone database. Projects that use named zones still load. Install the optional Python `tzdata` package to have the names checked.
+
+## Try the demo
+
+Open the dashboard with three sample projects in a temporary workspace.
+
+```powershell
+aiagentpm demo
+```
+
+Press Ctrl+C to stop and discard demo changes. Your own workspace stays separate. To keep the sample projects between sessions, see [Reproducible examples](examples/README.md).
+
+## Connect a project
+
+For an existing local checkout, have an agent follow [the onboarding instructions](docs/SETUP_AGENT.md), or create and validate the four starter files:
+
+```powershell
+python -m aiagentpm init C:\path\to\checkout --id my-project --name "My project"
+python -m aiagentpm validate C:\path\to\checkout
+python -m aiagentpm add C:\path\to\checkout
+python -m aiagentpm serve
+```
+
+For GitHub, commit the protocol files on a review branch and merge them into the coordination branch. Connect the repository from Settings or the CLI:
+
+```powershell
+python -m aiagentpm add owner/repository --branch main
+python -m aiagentpm serve
+```
+
+Omit `--branch` to discover the remote default branch. Use Git's existing credential helper for private repositories. To allow dashboard decision commits on the configured branch, use **Enable write-back** in Settings or run `python -m aiagentpm authorize owner/repository on`. Write-back requires a configured Git commit identity and permission to push to that branch. A checkout registered by path writes decisions to its working tree for review and publishing through your Git workflow.
+
+## Workspace views
+
+- **Home** opens on human requests and blockers, followed by the latest next steps each agent reported and any records that could not be read. Use **All open tasks** for routine work. Follow-ups, unconfirmed decisions and important artifacts stay visible.
+- **Activity** summarizes new and changed records. Review a single project or the whole workspace. This only updates local review history.
+- **Projects** includes Goals and the optional **Agent instructions** dialog. Choose a topic, project, and optionally an existing tool or goal. Setup and repair guidance also appears for incomplete connections.
+- **Agents** shows assignments, teams, swarms and the **Tools & access** inventory. Brief previews are local. Sharing generated briefs is off by default. Enabling it in Settings on a writable project allows managed updates and may create GitHub commits.
+- **Skills** links the registry, skill files and agent assignments.
+- **Artifacts** shows important outputs and related tasks with previews and downloads.
+- **Improve** compares the last seven complete UTC days with the previous seven. Track an idea or a project suggestion (`"kind":"improvement"`), optionally link a goal and metric, then record a result. Each measurement covers the project for the seven complete days before that check. Windows can overlap. Check the dates and observation counts before drawing conclusions. Notes stay local. Use **Share learning** on a project result to review the finding, scope and evidence before writing to `.aiagentpm/learnings.md`. Local connections save to the checkout. GitHub connections commit and push on the authorized branch. Recent findings appear in optional briefs.
+- **Settings** includes connections, synchronization, local database storage, diagnostics and **Monitoring health**.
+
+Run `python -m aiagentpm --help` for commands. The [connector guide](docs/CONNECTORS.md) covers CSV, Google Analytics 4, and Stripe.
+
+## Repository resources
+
+- [Protocol v1](docs/PROTOCOL.md) and [machine-readable schema](aiagentpm/schema-v1.json)
+- [Agent onboarding and maintenance](docs/SETUP_AGENT.md) and [demo fixtures](examples/README.md)
+- [Architecture](docs/ARCHITECTURE.md), [UI behavior](docs/UX.md), and [security](docs/SECURITY.md)
+- [Validation and screenshots](docs/VALIDATION.md) and [migration policy](docs/MIGRATIONS.md)
+- [Contributing](CONTRIBUTING.md) and [release notes](CHANGELOG.md)
+
+Distributed under the [MIT License](LICENSE).

@@ -1,0 +1,13 @@
+{
+  "namespace": "website-metrics",
+  "fields": {
+    "id": "observation_id",
+    "timestamp": "recorded_at",
+    "value": "metric_value"
+  },
+  "defaults": {
+    "metric": "website_views",
+    "unit": "count",
+    "quality": "verified"
+  }
+}

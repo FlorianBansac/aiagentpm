@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # The runtime uses only the Python standard library. Keep the pinned CI actions current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

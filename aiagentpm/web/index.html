@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home · aiagent.pm</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <aside class="sidebar" aria-label="Workspace navigation">
+    <a class="brand" href="/" aria-label="aiagent.pm home">
+      <img class="brand-mark" src="/logo.svg" width="30" height="30" alt="">
+      <span>aiagent<span class="brand-dot">.</span>pm</span>
+    </a>
+    <nav class="nav">
+      <a href="/" data-view="home"><svg aria-hidden="true"><use href="/icons.svg#list"></use></svg>Home</a>
+      <a href="/activity" data-view="activity"><svg aria-hidden="true"><use href="/icons.svg#clock"></use></svg>Activity</a>
+      <a href="/projects" data-view="projects"><svg aria-hidden="true"><use href="/icons.svg#folder"></use></svg>Projects</a>
+      <a href="/agents" data-view="agents"><svg aria-hidden="true"><use href="/icons.svg#bot"></use></svg>Agents</a>
+      <a href="/skills" data-view="skills"><svg aria-hidden="true"><use href="/icons.svg#grid"></use></svg>Skills</a>
+      <a href="/artifacts" data-view="artifacts"><svg aria-hidden="true"><use href="/icons.svg#file"></use></svg>Artifacts</a>
+      <a href="/performance" data-view="performance"><svg aria-hidden="true"><use href="/icons.svg#chart"></use></svg>Improve</a>
+      <a class="compact-settings" href="/settings" data-view="settings"><svg aria-hidden="true"><use href="/icons.svg#gear"></use></svg>Settings</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a href="/settings" data-view="settings"><svg aria-hidden="true"><use href="/icons.svg#gear"></use></svg>Settings</a>
+      <div class="workspace-meta"><span class="workspace-avatar">L</span><div><strong>Local workspace</strong><small>Git-backed index</small></div></div>
+    </div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb" id="breadcrumb">Home</div>
+      <div class="top-actions">
+        <button type="button" id="global-search" class="search-trigger" aria-label="Search workspace"><svg aria-hidden="true"><use href="/icons.svg#search"></use></svg><span>Search workspace</span><kbd>/</kbd></button>
+        <a id="sync-status" class="sync-status" href="/settings"><span class="dot"></span><span>Checking sync</span></a>
+        <button type="button" id="refresh" class="button primary top-refresh"><svg aria-hidden="true"><use href="/icons.svg#refresh"></use></svg><span>Sync now</span></button>
+      </div>
+    </header>
+    <main id="content" tabindex="-1" aria-busy="true"><div class="initial-state" role="status">Loading workspace…</div></main>
+  </div>
+  <dialog id="detail" class="drawer" aria-labelledby="drawer-title"><div id="detail-content"></div></dialog>
+  <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-title">
+    <div class="dialog-head"><h2 id="search-title">Search workspace</h2><button type="button" class="icon-button" data-action="close-search" aria-label="Close search"><svg aria-hidden="true"><use href="/icons.svg#close"></use></svg></button></div>
+    <label class="field"><span class="sr-only">Search workspace</span><input id="search-input" type="search" placeholder="Search work, goals, decisions, tools and skills" autocomplete="off"></label>
+    <div id="search-results" aria-live="polite"></div>
+  </dialog>
+  <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+</body>
+</html>

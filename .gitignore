@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+/.venv/
+/.local/
+/site/
+/marketing/
+/content/
+/LOCAL.md
+/preview-site.ps1
+/.pytest_cache/
+/.claude/
+/.cursor/
+
+# Local indexes and exported reports contain data from connected repositories.
+*.sqlite3
+*.sqlite3-*
+*.pyz
+aiagentpm-performance*.html
+.env
+.env.*
