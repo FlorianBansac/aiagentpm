@@ -13,7 +13,7 @@ aiagentpm demo
 
 This opens the dashboard on three fictional projects. Requires Python 3.12+ and Git.
 
-![An agent's handoff appears on Home, gets opened and approved, and the decision is saved with the project](https://raw.githubusercontent.com/FlorianBansac/aiagentpm/main/docs/screenshots/demo.gif)
+![A tour of the dashboard: projects, agents from several platforms, tools, skills, artifacts, goals and Improve](https://raw.githubusercontent.com/FlorianBansac/aiagentpm/main/docs/screenshots/demo.gif)
 
 ## Install and run
 
