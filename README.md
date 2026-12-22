@@ -34,8 +34,6 @@ Start with **Needs me** on Home. Use **Activity** to catch up since your last re
 
 The runtime uses Python's standard library and native browser modules. `python scripts/check_size.py` measures the packaged source separately from local fixtures, indexes, browser tooling and screenshots.
 
-![The local dashboard with three fictional projects](https://raw.githubusercontent.com/FlorianBansac/aiagentpm/main/docs/screenshots/desktop-todo-list.png)
-
 ## Your repositories stay private
 
 - The dashboard runs on your computer. You don’t need an aiagent.pm account and the app sends no telemetry. The network is used for Git, the GitHub description and visibility of connected repositories, and any connector you run.
