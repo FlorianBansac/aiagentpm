@@ -1,28 +1,28 @@
 # aiagent.pm
 
-aiagent.pm is an open-source dashboard for managing AI agent projects across Git repositories. See which tasks need a decision, what is blocked and where each report came from. Your agents keep their existing schedules and tools.
+**Your agents work anywhere. See when they need you.**
 
-[Explore the browser demo](https://aiagent.pm/demo/) · [Installation guide](https://aiagent.pm/docs/#install) · [Connect a repository](https://aiagent.pm/docs/#connect)
+aiagent.pm is an open-source dashboard for AI agent projects across Git repositories. If you run several coding agents such as Claude Code or Codex, it shows which tasks are waiting on you, what is blocked and where each report came from. Your agents keep their existing schedules and tools.
+
+[Try the browser demo](https://aiagent.pm/demo/) (no sign-up) · [Installation guide](https://aiagent.pm/docs/#install) · [Connect a repository](https://aiagent.pm/docs/#connect)
+
+```bash
+pip install aiagentpm
+aiagentpm demo
+```
+
+This opens the dashboard on three fictional projects. Requires Python 3.12+ and Git.
+
+![An agent's handoff appears on Home, gets opened and approved, and the decision is saved with the project](https://raw.githubusercontent.com/FlorianBansac/aiagentpm/main/docs/screenshots/demo.gif)
 
 ## Install and run
 
-Requires Python 3.12+ and Git. If Python requires a virtual environment, activate one first. To install from [GitHub](https://github.com/FlorianBansac/aiagentpm), run these commands once.
-
-```bash
-git clone https://github.com/FlorianBansac/aiagentpm
-cd aiagentpm
-pip install .
-aiagentpm
-```
-
-The dashboard opens in your browser. Run `aiagentpm demo` to try three fictional projects, or [connect a project](#connect-a-project) to use your own data.
+If Python requires a virtual environment, activate one first, or use `pipx install aiagentpm`. Then run `aiagentpm` to open your own workspace and [connect a project](#connect-a-project).
 
 <details>
-<summary>Updates, development and PyPI</summary>
+<summary>Updates, installing from source and development</summary>
 
-Run `git pull` and `pip install .` inside the cloned folder to update. For development, use `pip install -e .`. To run from the checkout without installing, use `python -m aiagentpm`.
-
-For releases available on PyPI, check the [installation guide](https://aiagent.pm/docs/#install) and use `pip install aiagentpm` and then `aiagentpm`. Update with `pip install --upgrade aiagentpm`.
+Update with `pip install --upgrade aiagentpm`. To install from [GitHub](https://github.com/FlorianBansac/aiagentpm) instead, run `git clone https://github.com/FlorianBansac/aiagentpm`, `cd aiagentpm` and `pip install .`. For development, use `pip install -e .`. To run from the checkout without installing, use `python -m aiagentpm`.
 
 </details>
 
