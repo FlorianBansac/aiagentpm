@@ -89,7 +89,7 @@ def inspect_layout(page):
         if page.locator(selector).count():
             assert page.locator(selector).evaluate('(node) => node.scrollWidth <= node.clientWidth + 1'), (selector, page.url)
     assert page.locator('main h1').count() == 1
-    assert page.locator('[aria-busy="true"]').count() == 0
+    expect(page.locator('[aria-busy="true"]')).to_have_count(0)
 
 
 def route(page, base, route_name, heading):
@@ -325,7 +325,16 @@ def check_project_setup(browser, base, service, root, folder):
     assert 'Preserve the prompts each scheduled or cron job actually reads' in prompt and 'type "report" wrapper' in prompt
     capture(page, folder, 'mobile', 'project-setup')
 
-    initialize(root, 'configured-fixture', 'Configured fixture')
+    page.locator('.setup-record').filter(has_text=root.name).get_by_role('button', name='Set up', exact=True).click()
+    setup = page.locator('#setup-form')
+    expect(setup.locator('details')).to_have_count(4)
+    setup.locator('[name=instructions]').check()
+    expect(setup.locator('details')).to_have_count(5)
+    assert not (root / '.aiagentpm').exists()
+    setup.get_by_role('button', name='Set up', exact=True).click()
+    expect(setup).to_be_hidden()
+    expect(page.get_by_role('link', name=root.name, exact=True)).to_be_visible()
+    assert '.aiagentpm/' in (root / 'AGENTS.md').read_text(encoding='utf-8')
     project = samples['project'] | {'id': 'configured-fixture', 'name': 'Configured fixture',
                                     'scan': {'include': ['reports/*.md']}}
     (root / '.aiagentpm/project.md').write_text(block([project]), encoding='utf-8')
@@ -334,7 +343,8 @@ def check_project_setup(browser, base, service, root, folder):
     report.parent.mkdir()
     report.write_text(block([samples[kind] | {'project_id': project['id']} for kind in ('run', 'artifact', 'task', 'event')]),
                       encoding='utf-8')
-    page.locator('.setup-record').filter(has_text=root.name).get_by_role('button', name='Sync repository').click()
+    assert service.sync(local['id'])[0]['status'] == 'synced'
+    route(page, base, 'projects', 'Projects')
     expect(page.get_by_role('link', name='Configured fixture')).to_be_visible(timeout=10_000)
     expect(page.locator('.setup-record')).to_have_count(1)
     page.locator('#list-projects').get_by_role('link', name='Configured fixture').click()
@@ -683,12 +693,15 @@ def check_workflow(browser, base, service, projects, screenshot_folder):
     page.get_by_label('Search tasks').fill('')
     expect(page.locator('.task-row')).to_have_count(3)
     page.get_by_role('button', name='Review qualified infrastructure buyers').click()
+    page.locator('#decision-form [name=action]').select_option('request_changes')
+    expect(page.locator('#follow-up-hint')).to_be_visible()
     page.get_by_label('Response', exact=True).fill('Draft while checking evidence')
     page.get_by_role('button', name='Open shortlist').click()
     expect(page.locator('.drawer [data-preview=formatted], .drawer .drawer-body > pre:visible')).to_contain_text('Prospect A')
     page.get_by_role('button', name='Back to details').click()
     expect(page.get_by_role('heading', name='Review qualified infrastructure buyers')).to_be_visible()
     expect(page.get_by_label('Response', exact=True)).to_have_value('Draft while checking evidence')
+    expect(page.locator('#follow-up-hint')).to_be_visible()
     page.keyboard.press('Escape')
 
     page.get_by_label('Project', exact=True).select_option(north)
@@ -806,9 +819,48 @@ def check_workflow(browser, base, service, projects, screenshot_folder):
     page.keyboard.press('Escape')
     completed.click()
     expect(page.get_by_role('checkbox', name='Reopen Contact the shortlisted providers')).to_have_count(0)
+    # Follow the new task directly from the review that created it.
+    page.get_by_label('Task status').select_option('open')
+    page.get_by_role('button', name='Review qualified infrastructure buyers').click()
+    page.locator('#decision-form [name=action]').select_option('request_changes')
+    page.get_by_label('Response', exact=True).fill('Recheck the buyer list\nVerify each source.')
+    page.get_by_role('button', name='Save action').click()
+    expect(page.get_by_role('dialog').get_by_text('Synced', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Open follow-up').click()
+    expect(page.get_by_role('heading', name='Recheck the buyer list')).to_be_visible()
+    expect(page.get_by_role('dialog')).to_contain_text('Verify each source.')
     assert not errors, errors
     context.close()
     return signal
+
+
+def check_notifications(browser, base):
+    # Exercise the real module with a fake notification surface. No OS permission or alerts.
+    page = browser.new_page()
+    page.add_init_script("""window.sent = [];
+        window.Notification = class {
+          static permission = "granted";
+          static async requestPermission() { return "granted"; }
+          constructor(title, options) { window.sent.push(title); }
+        };""")
+    route(page, base, 'settings', 'Settings')
+    sent = page.evaluate("""async () => {
+        const notify = await import('/notify.js');
+        const existing = {key:'existing', title:'Old request'};
+        await notify.setEnabled(true, async () => [existing]);
+        const pull = {key:'pull', title:'New pull request'};
+        const failure = {key:'failure', title:'Failed checks', replaces:'pull'};
+        await notify.check(async () => [existing,pull,failure], 'failed');
+        await notify.check(async () => [existing,pull], 'recovered');
+        let finish;
+        const pending = notify.check(() => new Promise(resolve => { finish = resolve; }), 'late');
+        await notify.setEnabled(false);
+        finish([{key:'late', title:'After opt-out'}]);
+        await pending;
+        return window.sent;
+    }""")
+    assert sent == ['Failed checks'], sent
+    page.close()
 
 
 def check_tools_workflow(browser, base, empty_base, projects, folder):
@@ -1048,6 +1100,7 @@ def main():
                 check_tools_workflow(browser, endpoint, empty, projects, folder)
                 check_goal_workflow(browser, endpoint, service, projects, folder)
                 check_project_profile(browser, endpoint, service, projects, folder)
+                check_notifications(browser, endpoint)
                 signal = check_workflow(browser, endpoint, service, projects, folder)
             with server(args.server_python, service.data) as endpoint:
                 page = browser.new_page(locale='en-GB', timezone_id='Asia/Bangkok')

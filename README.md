@@ -28,7 +28,7 @@ Update with `pip install --upgrade aiagentpm`. To install from [GitHub](https://
 
 ## What updates automatically
 
-While the server runs, periodic sync checks connected sources every five minutes by default. Change the interval in Settings or sync manually. Existing Markdown records and optional [dedicated runtime logs](docs/PROTOCOL.md#passive-observation) require no extra prompts or model calls. Unreported activity remains unknown. Settings → Monitoring health shows coverage and missing sources.
+While the server runs, periodic sync checks connected sources every five minutes by default. Change the interval in Settings or sync manually. For GitHub repositories, Home shows recent open pull requests and failing workflows. Project status includes drafts and access errors. The dashboard checks up to 15 recently updated pull requests per repository, reads check results for up to five without authentication, and looks at the last 50 workflow runs on the tracked branch. Turn on desktop notifications in Settings to hear about new requests while a dashboard tab is open. Existing Markdown records and optional [dedicated runtime logs](docs/PROTOCOL.md#passive-observation) require no extra prompts or model calls. Unreported activity remains unknown. Settings → Monitoring health shows coverage and missing sources.
 
 Start with **Needs me** on Home. Use **Activity** to catch up since your last review and **Goals** to compare project evidence. Bookmarks, reminders and review status stay on this computer. Recording an explicit task action uses the repository decision ledger.
 
@@ -36,9 +36,9 @@ The runtime uses Python's standard library and native browser modules. `python s
 
 ## Your repositories stay private
 
-- The dashboard runs on your computer. You don’t need an aiagent.pm account and the app sends no telemetry. The network is used for Git, the GitHub description and visibility of connected repositories, and any connector you run.
+- The dashboard runs on your computer. You don’t need an aiagent.pm account and the app sends no telemetry. The network is used for Git, for the GitHub description, visibility, branches, pull requests and workflow results of connected repositories, and for any connector you run.
 - Records from one project are never written to another. Briefs and decisions go only to the repository they came from.
-- Before each commit to GitHub, aiagent.pm confirms that the repository is private. If it is public, or GitHub cannot confirm, nothing is written until you allow it in Settings.
+- Before each commit to GitHub, aiagent.pm confirms that the repository is private. If it is public, or GitHub cannot confirm, nothing is written until you allow it in Settings or confirm the one-time setup in its preview.
 - The data folder contains copies of your repositories. It ignores itself in Git. Exported reports name the projects they include, so check them before sharing.
 
 See [security and privacy](docs/SECURITY.md) for details and limits.
@@ -64,6 +64,8 @@ aiagentpm demo
 Press Ctrl+C to stop and discard demo changes. Your own workspace stays separate. To keep the sample projects between sessions, see [Reproducible examples](examples/README.md).
 
 ## Connect a project
+
+In the dashboard, open **Settings → Connect repository** and enter a local Git checkout or `owner/repository`. If it has no project file yet, **Set up** shows the files it will add and creates them when you confirm. It can also add one line to `AGENTS.md` asking agents to record their work. You can do the same from the command line.
 
 Connect the project where your agents work. If the dashboard is running, press Ctrl+C before using the CLI. For an existing local checkout, have an agent follow [the onboarding instructions](docs/SETUP_AGENT.md), or create and validate the four starter files:
 

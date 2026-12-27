@@ -1,6 +1,14 @@
 # Release notes
 
-## Unreleased
+## 0.1.1
+
+- **Request changes** now closes the review and opens a follow-up task for the same agent, titled with the first line of your response. The decision records it as `follow_up_task`.
+- Home lists open pull requests with their check results, and workflows failing on the tracked branch, for connected GitHub repositories.
+- **Project status** shows the number of branches, pull requests and failing workflows. The repository's GitHub address is in its Links.
+- Optional desktop notifications for new requests, blocked tasks, agents to check, pull requests and failing CI, while a dashboard tab is open.
+- **Set up** adds the protocol files to a connected repository from the dashboard after showing them, with an optional line in `AGENTS.md`.
+
+## 0.1.0
 
 - Ticking a task in a list completes it, including a handoff waiting on you, and unticking reopens it. A handoff closed this way records the response "Marked complete from the task list." Use the task's **Record an action** form to answer in your own words. In the site demo, checkboxes tick but save nothing.
 - Each connected project has a color, shown as a colored bullet wherever the project appears: task, agent, artifact, goal and activity lists, details, search and Settings. New connections take the logo and site colors in turn. The project tab **Resources** is now **Settings**. Its **Name, color and links** panel changes the color, overrides the project name from `.aiagentpm/project.md`, and saves a local dev server port and links to websites and social profiles, which appear next to **Project status** on Overview. These settings stay in the local index and are never written to the repository.
@@ -24,13 +32,10 @@
 - Projects stay indexed when Python has no timezone data, as on Windows without `tzdata`.
 - Adds a check that keeps private project names and credentials out of this repository.
 - Skills are described by the `name` and `description` in their `SKILL.md` front matter. `.aiagentpm/skills.md` is needed only for a skill without a description, or to replace one. APM-107 now flags only undescribed skills. The next sync re-reads each repository once.
-
 - Restored Skills in the main menu. Combined suggestions, private experiments and performance under Improve. Projects now hosts optional agent instructions.
 - Focused Home on human requests and blockers. Added per-project review and record counts to Activity.
 - Reduced idle polling and index size. Settings now includes Monitoring health and local database storage.
-
 - Running `aiagentpm` with no command starts the dashboard, picks a free port starting at 8765, and opens the browser when run from a terminal. Adds `serve --no-browser`.
-
 - Added optional local brief previews. Publishing starts disabled for every connection, including existing ones. Enable it per repository with `aiagentpm briefs REPO_ID on`. Edited or unrecognized files are preserved.
 - Added attention shortcuts, local bookmarks, follow-ups, task links, draft recovery during previews, workspace goals, activity and tracking coverage.
 - Added optional sanitized JSONL execution metadata, team and swarm filters, project group labels and discovery of unregistered contributors. Existing jobs need no new prompts.
@@ -41,17 +46,11 @@
 - Dashboard pages use plain paths such as `/projects` instead of `/#projects`, with `/` as the to-do list. Old `#` links still open the right page.
 - An invalid goal is now skipped with a diagnostic instead of hiding the whole project, and goal status `completed` or `done` reads as `achieved`. Projects needing repair list the exact `.aiagentpm/project.md` errors and offer a targeted repair prompt.
 - Adds optional agent `status` (active, paused, retired) and `succeeds` for clean handovers, run `next_steps`, and diagnostic APM-204 for open work left with a retired agent.
-
 - Shows Goals, goal previews or an explicit empty state, direct goal links, and project-lead prompts on every Projects card.
-
 - Adds structured project goals, overview summaries, metric-based progress, linked evidence, and project-lead prompts while preserving text goals.
 - Retrieves and caches GitHub About descriptions as a fallback for project descriptions, with source/refresh details and an independent refresh action.
-
 - Adds Tools & access with project/agent filters, project tabs, agent Access tabs, and per-tool credential storage references.
 - Adds inventory and per-tool prompts for project lead agents, optional `.aiagentpm/tools.md` records, and access verification metadata.
-
-## 0.1.0
-
 - Introduces the local operations dashboard and Markdown protocol v1.
 - Adds incremental Git indexing, a persistent decision queue, and authorized GitHub write-back.
 - Adds outcome metrics, usage coverage, HTML reports, and optional CSV, GA4, and Stripe connectors.

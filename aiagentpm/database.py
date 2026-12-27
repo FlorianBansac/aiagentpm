@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .profiles import next_color
+from . import followups
 from .protocol import ACTIONS, TASK_FIELDS, iso, json_dump, now_iso, record_time
 
 V1 = """
@@ -94,7 +95,7 @@ class Database:
             db.execute('PRAGMA journal_mode=WAL')
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('PRAGMA user_version').fetchone()[0]
-            if version > 13:
+            if version > 14:
                 raise ValueError(f'Database schema {version} requires a newer aiagent.pm.')
             for target, migration in ((1, V1), (2, V2)):
                 if version < target:
@@ -204,6 +205,11 @@ class Database:
                 for row in db.execute('SELECT id FROM repositories ORDER BY rowid').fetchall():
                     db.execute('UPDATE repositories SET color=? WHERE id=?', (next_color(db), row['id']))
                 db.execute('PRAGMA user_version=13')
+            if version < 14:
+                db.execute("""CREATE TABLE github_activity (
+                    repo TEXT PRIMARY KEY REFERENCES repositories(id) ON DELETE CASCADE,
+                    payload TEXT NOT NULL, attempted_at TEXT NOT NULL, error TEXT)""")
+                db.execute('PRAGMA user_version=14')
         for suffix in ('', '-wal', '-shm'):
             restrict(self.path.with_name(self.path.name + suffix), 0o600)
 
@@ -251,6 +257,8 @@ def entity(row):
         result['indexed_time'] = row['at']
     if row['type'] == 'task':
         result['human_action'] = bool(row['human'])
+        # Only local proposals use line zero in the decision ledger.
+        result['pending_follow_up'] = row['path'] == '.aiagentpm/decisions.md' and row['line'] == 0
     return result
 
 
@@ -324,6 +332,8 @@ def rebuild(db, repo, dirty, fts):
     """Materialize only affected identities. None rebuilds a repository from all sources."""
     if dirty is not None and not dirty:
         return
+    if dirty is not None:
+        dirty = followups.widen(db, repo, dirty)
     db.execute('CREATE TEMP TABLE IF NOT EXISTS dirty(type TEXT,id TEXT,PRIMARY KEY(type,id)) WITHOUT ROWID')
     db.execute('DELETE FROM dirty')
     if dirty is not None:
@@ -360,6 +370,7 @@ def rebuild(db, repo, dirty, fts):
         if kind in ('decision', 'task_update'):
             events[saved['data']['task_id']].append(saved)
 
+    followups.derive(chosen, events, task_state)
     selection = '' if dirty is None else ' AND (type,id) IN (SELECT type,id FROM dirty)'
     db.execute('DELETE FROM entities WHERE repo=?' + selection, (repo,))
     db.execute('DELETE FROM derivation_issues WHERE repo=?' + selection, (repo,))
@@ -424,39 +435,51 @@ def insert_search(db, rows):
     db.executemany('INSERT INTO search_index(rowid,repo,type,id,body) VALUES (?,?,?,?,?)', values)
 
 
-def confirmed_rows(db, rows, repo=None):
-    """Remove the dashboard's optimistic overlay for reporting and publishing.
+def confirmed_tasks(db, repo, dirty):
+    """Rebuild affected task chains without local proposals, including tasks defined only in the ledger."""
+    keys = [key for kind, key in followups.widen(db, repo, dirty) if kind == 'task']
+    params = (repo, json_dump(keys))
+    sources, events = defaultdict(list), defaultdict(list)
+    for row in db.execute("""SELECT * FROM source_records WHERE repo=? AND type='task'
+                             AND id IN (SELECT value FROM json_each(?))""", params):
+        sources['task', row['id']].append(unpack(row))
+    chosen = {key: preferred(rows, 'task') for key, rows in sources.items()}
+    for row in db.execute("""SELECT * FROM entities WHERE repo=? AND type IN ('decision','task_update')
+            AND json_extract(payload,'$.task_id') IN (SELECT value FROM json_each(?))
+            AND (type='task_update' OR EXISTS (SELECT 1 FROM ledger l WHERE l.repo=entities.repo AND l.id=entities.id))""", params):
+        event = unpack(row)
+        events[event['data']['task_id']].append(event)
+    followups.derive(chosen, events, task_state)
+    for key in keys:
+        base = chosen.get(('task', key))
+        if base is None:
+            yield (repo, key), None
+            continue
+        matches = [event for event in events[key] if event['data']['project_id'] == base['data']['project_id']]
+        yield (repo, key), task_state(base, matches)
 
-    Only tasks with unarchived local proposals need another pass through task_state.
-    Use the same canonical task updates and ledger as the indexer.
-    """
-    pending = defaultdict(set)
+
+def confirmed_rows(db, rows, repo=None):
+    """Remove the dashboard's optimistic overlay for reporting and publishing."""
+    pending, dirty = set(), defaultdict(set)
     for op in db.execute("""SELECT p.repo,p.task_id,p.id FROM pending_writes p
             WHERE p.status!='synced' AND (? IS NULL OR p.repo=?)
             AND NOT EXISTS (SELECT 1 FROM ledger l WHERE l.repo=p.repo AND l.id=p.id)""", (repo, repo)):
-        pending[op['repo'], op['task_id']].add(op['id'])
+        pending.add((op['repo'], op['id']))
+        dirty[op['repo']].add(('task', op['task_id']))
+    confirmed = {}
+    for name, keys in dirty.items():
+        confirmed.update(confirmed_tasks(db, name, keys))
     for row in rows:
-        if not pending or row['type'] not in ('task', 'decision'):
-            yield row
-            continue
-        if row['type'] == 'decision':
-            if row['id'] not in pending.get((row['repo'], json.loads(row['payload'])['task_id']), ()):
-                yield row
-            continue
         key = row['repo'], row['id']
-        if key not in pending:
+        if row['type'] == 'decision' and key in pending:
+            continue
+        if row['type'] != 'task' or key not in confirmed:
             yield row
             continue
-        sources = [unpack(r) for r in db.execute(
-            "SELECT * FROM source_records WHERE repo=? AND type='task' AND id=?", key)]
-        if not sources:
+        task = confirmed[key]
+        if task is None:
             continue
-        base = preferred(sources, 'task')
-        events = [unpack(r) for r in db.execute("""SELECT * FROM entities
-            WHERE repo=? AND type IN ('decision','task_update') AND json_extract(payload,'$.task_id')=?
-            AND project=?""", (*key, base['data']['project_id']))
-            if r['type'] != 'decision' or r['id'] not in pending[key]]
-        task = task_state(base, events)
         agent = task.get('assigned_to') or task.get('requested_by')
         yield dict(row) | {'payload': json_dump(task), 'status': task['status'], 'agent': agent,
                            'human': int(human_action(task)), 'at': record_time(task)}

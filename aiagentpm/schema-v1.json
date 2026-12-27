@@ -648,6 +648,23 @@
         "human_minutes": {
           "type": "number",
           "minimum": 0
+        },
+        "follow_up_task": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ]
         }
       },
       "required": [

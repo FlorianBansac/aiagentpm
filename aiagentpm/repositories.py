@@ -96,13 +96,9 @@ class NoMetadataRedirect(HTTPRedirectHandler):
         raise GitError('GitHub repository moved. Reconnect it using its current GitHub URL.')
 
 
-def github_metadata(url):
-    """Return the description, visibility and numeric repository ID. Never persist provider responses or credentials.
-
-    The ID identifies the repository behind the URL: it changes if the repository is deleted or its
-    name is later claimed by another account, even when the URL stays the same."""
-    canonical = github_url(url)
-    identifier = canonical.removeprefix('https://github.com/').removesuffix('.git')
+def github_token(url):
+    """Return a GitHub token for one repository, or None. It is used for requests and never stored."""
+    identifier = github_url(url).removeprefix('https://github.com/').removesuffix('.git')
     token = os.environ.get('GH_TOKEN') or os.environ.get('GITHUB_TOKEN')
     if not token:
         # Ask the existing user or system helper noninteractively, scoped to the repository's GitHub path.
@@ -111,11 +107,22 @@ def github_metadata(url):
         if raw:
             parts = dict(line.split(b'=', 1) for line in raw.splitlines() if b'=' in line)
             token = parts.get(b'password', b'').decode('utf-8', 'strict')
+    if token and any(ord(c) < 33 or ord(c) > 126 for c in token):
+        raise GitError('GitHub authentication is unavailable. Check the configured token or credential helper.')
+    return token or None
+
+
+def github_metadata(url):
+    """Return the description, visibility and numeric repository ID. Never persist provider responses or credentials.
+
+    The ID identifies the repository behind the URL: it changes if the repository is deleted or its
+    name is later claimed by another account, even when the URL stays the same."""
+    canonical = github_url(url)
+    identifier = canonical.removeprefix('https://github.com/').removesuffix('.git')
+    token = github_token(canonical)
     headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'aiagent.pm',
                'X-GitHub-Api-Version': '2026-03-10'}
     if token:
-        if any(ord(c) < 33 or ord(c) > 126 for c in token):
-            raise GitError('GitHub authentication is unavailable. Check the configured token or credential helper.')
         headers['Authorization'] = 'Bearer ' + token
     request = Request('https://api.github.com/repos/' + identifier, headers=headers)
     with build_opener(NoMetadataRedirect()).open(request, timeout=8) as response:
@@ -314,6 +321,16 @@ class ManagedRepository:
         if self.command('merge-base', '--is-ancestor', commit, observed, optional=True) is None:
             raise Conflict('The remote no longer contains the aiagent.pm commit. Refresh and retry.')
         return commit
+
+
+def local_branches(path):
+    if not (Path(path) / '.git').exists():
+        return None
+    try:
+        found = git(path, 'for-each-ref', '--format=%(refname)', 'refs/heads', optional=True)
+    except GitError:
+        return None
+    return None if found is None else len(found.splitlines())
 
 
 def managed_path(data, key):

@@ -11,7 +11,7 @@ from .briefs import status as agent_status
 from .database import entity
 from .profiles import custom_names, decoded
 from .protocol import CONTROL, STATUSES, iso, now_iso, number
-from .repositories import github_file
+from .repositories import github_file, local_branches
 from .schedules import expectation, streak
 
 OPEN = "status NOT IN ('completed','cancelled')"
@@ -446,6 +446,11 @@ class Queries:
                 item['source_name'] = item['name']
                 item['name'] = item['repository']['profile'].get('name', item['name'])
                 project_description(item, self.service.metadata(repo))
+                url = '' if item['repository']['identity_error'] else item['repository']['url'] or ''
+                item['github_url'] = url.removesuffix('.git') if url.startswith('https://github.com/') else None
+                found = db.execute('SELECT * FROM github_activity WHERE repo=?', (repo,)).fetchone()
+                item['github'] = (json.loads(found['payload']) | {'error': found['error'], 'checked_at': found['attempted_at']}) if found and item['github_url'] else None
+                item['local_branches'] = local_branches(item['repository']['path']) if item['repository']['kind'] == 'local' else None
         return item
 
     def projects(self, opts=None, *, agents=None, include_setup=False):
@@ -659,6 +664,9 @@ class Queries:
             for assignment in agent['assignments']:
                 if assignment['report_due'] and not assignment['missed']:
                     times.append(assignment['report_due'])
-        return {'next_refresh':min(times,default=None), 'review': review, 'rejected': rejected, 'reports': latest_reports(agents), 'checks': agent_checks(agents), 'goals': self.current_goals(), 'proposals': proposals, 'totals': dict(totals), 'projects': self.projects(agents=agents),
+        from .github import activity
+        with self.database.open() as db:
+            pulls = activity(db)
+        return {'github': pulls, 'next_refresh':min(times,default=None), 'review': review, 'rejected': rejected, 'reports': latest_reports(agents), 'checks': agent_checks(agents), 'goals': self.current_goals(), 'proposals': proposals, 'totals': dict(totals), 'projects': self.projects(agents=agents),
                 'artifacts': self.list('artifact', {'important': '1', 'limit': '4'})['items'],
                 'repositories': self.service.repositories(), 'unsynced': unsynced}

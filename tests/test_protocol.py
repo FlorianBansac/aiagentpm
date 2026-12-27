@@ -217,7 +217,7 @@ class MigrationTests(unittest.TestCase):
             database = Database(path)
             self.assertEqual(database.setting('sync_interval', 0), 120)
             with database.open() as db:
-                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 13)
+                self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 14)
                 self.assertEqual(db.execute('SELECT status FROM pending_writes').fetchone()[0], 'pending_sync')
                 # Existing connections receive the first logo color and an empty local profile.
                 self.assertEqual(tuple(db.execute('SELECT color,profile FROM repositories').fetchone()), (PALETTE[0], '{}'))

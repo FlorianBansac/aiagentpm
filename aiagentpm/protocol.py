@@ -217,6 +217,13 @@ def validate_record(record):
             issues.append(('APM-003', 'Choose a supported decision action.'))
         elif status is not None and status != ACTIONS[action]:
             issues.append(('APM-003', 'resulting_status must agree with the decision action.'))
+        if 'follow_up_task' in record:
+            item = record['follow_up_task']
+            if (action != 'request_changes' or not isinstance(item, dict)
+                    or not isinstance(item.get('id'), str) or not ID.fullmatch(item['id'])
+                    or item['id'] == record.get('task_id')
+                    or not isinstance(item.get('title'), str) or not item['title'].strip()):
+                issues.append(('APM-003', 'Use follow_up_task only with request_changes and give it a new ID and title.'))
         if record.get('human_minutes') is not None and (
             not number(record['human_minutes']) or record['human_minutes'] < 0
         ):
@@ -741,22 +748,27 @@ def walk_files(root):
                     yield relative, item
 
 
-def initialize(root, project_id=None, name=None, include=None):
-    root = Path(root).resolve(strict=True)
-    if not root.is_dir():
-        raise ValueError('Choose an existing project directory.')
-    key = project_id or re.sub(r'[^A-Za-z0-9_.-]+', '-', root.name.lower()).strip('.-_') or 'project'
-    project = {'type': 'project', 'id': key, 'name': name or root.name}
+def control_files(project_id, name, include=None):
+    """The starter protocol files for a project, as (path, text) pairs."""
+    project = {'type': 'project', 'id': project_id, 'name': name}
     if include is not None:
         project['scan'] = {'include': include}
     issues = validate_record(project)
     if issues:
         raise ValueError(issues[0][1])
+    return list(zip(CONTROL, ('# Project\n\n' + block([project]), '# Project agents\n', '# Priority tasks\n', '# Human decisions\n')))
+
+
+def initialize(root, project_id=None, name=None, include=None):
+    root = Path(root).resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError('Choose an existing project directory.')
+    key = project_id or re.sub(r'[^A-Za-z0-9_.-]+', '-', root.name.lower()).strip('.-_') or 'project'
+    files = control_files(key, name or root.name, include)
     folder = safe_file(root, '.aiagentpm')
     folder.mkdir(exist_ok=True)
-    text = ('# Project\n\n' + block([project]), '# Project agents\n', '# Priority tasks\n', '# Human decisions\n')
     created = []
-    for path, content in zip(CONTROL, text):
+    for path, content in files:
         target = safe_file(root, path)
         try:
             with target.open('x', encoding='utf-8', newline='\n') as stream:

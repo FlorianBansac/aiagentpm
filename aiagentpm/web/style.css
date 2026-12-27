@@ -524,7 +524,7 @@ body:has(dialog[open]) { overflow: hidden; }
   .idea { grid-template-columns:minmax(0,1fr); gap:8px; }
   .idea-label { display:flex; align-items:center; flex-wrap:wrap; }
 }
-#agent-checks { margin-bottom:12px; }
+#agent-checks, #github-activity { margin-bottom:12px; }
 .home-row { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:13px; align-items:start; }
 .home-row:has(> #home-goals:empty) { grid-template-columns:minmax(0,1fr); }
 #home-goals:empty { display:none; }
@@ -583,3 +583,4 @@ h1 > .repo-dot { width: .5em; height: .5em; margin-inline-end: .36em; vertical-a
   .link-row > .field:first-child { grid-column: 1/-1; }
   .link-row + .link-row { padding-top: 10px; border-top: 1px solid var(--line-soft); }
 }
+.fact-list { list-style:none; margin:0; padding:0; display:grid; gap:6px; }

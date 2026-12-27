@@ -1,5 +1,6 @@
 import {improvementPanel, ideaForm, setupMeasures} from "./improve.js";
 import {monitorSync} from "./sync.js";
+import * as notify from "./notify.js";
 import {escape, icon, text, setRepoColors, repoColor, repoDot, projectTag, humanize, dateLabel, num, currency, params, pageUrl, pathLink, external, badge, title, button, attr, recordAttrs, recordButton, panel, disclosure, empty, notice, facts, loading, viewAnchor, select, field, searchInput, table, cardItem, compactList, formatDay, rateFormat} from "./ui.js";
 import {recordingGuides, recordingPrompt, repairPrompt, setupPrompt} from "./instructions.js";
 import {attentionBar, checkPanel, rejectedNote, reportPanel, reminders, reviewText, storagePanel, trackingView, activityTable, personalActions, rememberDraft, restoreDraft, clearDraft} from "./oversight.js";
@@ -164,12 +165,13 @@ function taskRow(task) {
   const isDone = ["completed","cancelled"].includes(task.status);
   const statuses = [
     task.human_action ? badge("Human action", "human") : badge(task.status, task.status === "blocked" ? "amber" : ""),
+    task.pending_follow_up ? badge("Unconfirmed","amber") : "",
     write ? badge(write.status, write.status === "failed" || write.status === "conflict" ? "red" : "amber") : ""
   ].filter(Boolean);
   return `<div class="task-row" role="listitem">
     <label class="complete-cell"><span class="sr-only">${isDone ? "Reopen" : "Complete"} ${escape(task.title)}</span>
       <input type="checkbox" data-action="toggle-task" ${recordAttrs(task.repo, task.id)}
-        ${attr("human", task.human_action)} ${isDone ? "checked" : ""}></label>
+        ${attr("human", task.human_action)} ${task.pending_follow_up ? "disabled" : ""} ${isDone ? "checked" : ""}></label>
     <div class="task-main"><button type="button" class="task-link" data-action="open-task" ${recordAttrs(task.repo, task.id)}>${escape(task.title)}</button>
       <small class="task-context">${[task.personal?.pinned ? "★" : "",task.agent_name,
         humanize(task.action_type || task.kind),task.artifact_count ? num(task.artifact_count)+" linked" : ""].filter(Boolean).map(escape).join(" · ")}</small></div>
@@ -278,8 +280,67 @@ function goalsPanel(projects) {
   return panel("Goals",`<ul class="report-list">${rows.join("")}</ul>${none}`,viewAnchor("All goals","goals"),
     "Open goals from each project file.");
 }
-const homeNotes = data => attentionBar(data)+checkPanel(data.checks)+pendingNote(data)+rejectedNote(data.rejected,projectName)+reminders(data.review,projectName);
+const homeNotes = data => attentionBar(data)+checkPanel(data.checks)+githubPanel(data.github)+pendingNote(data)+rejectedNote(data.rejected,projectName)+reminders(data.review,projectName);
 let homeTimer;
+const CHECKS = {failing:["Checks failing","red"], pending:["Checks running","amber"], passing:["Checks passed","green"], unknown:["Checks unavailable",""], none:["No conclusive checks",""]};
+function githubPanel(items = []) {
+  if (!items.length) return "";
+  const rows = items.flatMap(item => [
+    ...item.runs.map(run => ({rank:0, html:`<li class="report"><div class="report-head"><span>${projectTag(item.repo,projectName(item.repo))}</span>${badge("CI failing","red")}</div>
+      <p>${external(run.url,run.name+" on "+run.branch) || escape(run.name)}</p></li>`})),
+    ...item.pulls.map(pull => {
+      const [label,tone] = CHECKS[pull.checks] || [];
+      return {rank:pull.checks === "failing" ? 1 : 2, html:`<li class="report"><div class="report-head"><span>${projectTag(item.repo,projectName(item.repo))}</span>${label ? badge(label,tone) : ""}</div>
+        <p>${external(pull.url,"#"+pull.number+" "+pull.title) || escape(pull.title)}</p><small class="muted">${escape(pull.author)}</small></li>`};
+    }),
+    ...(item.error ? [{rank:-1, html:`<li class="report"><p class="small muted">${projectTag(item.repo,projectName(item.repo))} ${escape(item.error)}</p></li>`}] : [])
+  ]).sort((a,b) => a.rank-b.rank);
+  const more = rows.length-12;
+  return `<div id="github-activity">${panel("Pull requests and CI",`<ul class="report-list">${rows.slice(0,12).map(row => row.html).join("")}</ul>${more > 0 ? `<p class="panel-content small muted">${num(more)} more in each project’s status.</p>` : ""}`,"",
+    "Open pull requests and failing workflows on GitHub.")}</div>`;
+}
+function githubFacts(item) {
+  if (!item.github_url) return [];
+  const data = item.github;
+  if (!data) return [["Pull requests and CI",'<span class="muted">Not checked yet</span>']];
+  const pulls = (data.pulls || []).map(pull => {
+    const [label,tone] = CHECKS[pull.checks] || [];
+    return `<li>${external(pull.url,"#"+pull.number+" "+pull.title) || escape(pull.title)} ${pull.draft ? badge("Draft") : ""} ${label ? badge(label,tone) : ""}</li>`;
+  });
+  const runs = (data.runs || []).map(run => `<li>${external(run.url,run.name+" on "+run.branch) || escape(run.name)} ${badge("CI failing","red")}</li>`);
+  const none = data.error ? "Unavailable" : "None open";
+  return [
+    ["Pull requests",pulls.length ? `<ul class="fact-list">${pulls.join("")}</ul>` : `<span class="muted">${none}</span>`],
+    ["CI",runs.length ? `<ul class="fact-list">${runs.join("")}</ul>` : `<span class="muted">${data.error ? "Unavailable" : "No failing workflows"}</span>`],
+    ...(data.error ? [["GitHub access",escape(data.error)]] : [])];
+}
+function branchFact(item) {
+  const online = item.github?.branches, local = item.local_branches;
+  const parts = [local == null ? "" : escape(num(local)+" local"),
+    online == null ? "" : external(item.github_url+"/branches",num(online)+" on GitHub")].filter(Boolean);
+  return ["Branches",parts.join(" · ")];
+}
+async function openSetup(repo,instructions = false,preview = null) {
+  const marker = ++renderDetail;
+  activeDetail = null;
+  detail.innerHTML = drawerHead("Set up repository") + `<div class="drawer-body">${loading()}</div>`;
+  displayDialog();
+  const body = () => $(".drawer-body",detail);
+  try {
+    const plan = preview || await request("setup",{repo,instructions:instructions ? 1 : 0});
+    if (marker !== renderDetail) return;
+    if (!plan.needed) { body().innerHTML = notice("This repository is already set up."); return; }
+    body().innerHTML = `<form id="setup-form" class="forms" data-repo="${escape(repo)}" data-digest="${escape(plan.digest)}">
+      <p class="wide"><strong>${escape(plan.name)}</strong></p>
+      <p class="wide">${plan.found.length ? "Found "+escape(plan.found.join(", "))+". " : ""}These changes go to the ${escape(plan.target)}. Existing files are not overwritten.</p>
+      ${plan.files.map(file => `<details class="wide"><summary>${file.action === "append" ? "Add a line to " : "Create "}<code>${escape(file.path)}</code></summary><pre>${escape(file.content)}</pre></details>`).join("")}
+      <label class="field-check wide"><input type="checkbox" name="instructions" ${instructions ? "checked" : ""}> Also ask agents to record their work, with one line in AGENTS.md</label>
+      ${plan.note ? `<p class="wide small">${escape(plan.note)}</p>` : ""}
+      ${plan.public ? `<label class="field-check wide"><input type="checkbox" name="allow_public" required> This repository may be public. Anyone who can read it will see these files.</label>` : ""}
+      <div class="cluster wide"><button type="submit" class="button primary">${icon("check")} Set up</button>
+        <span id="action-feedback" class="muted small" role="status"></span></div></form>`;
+  } catch (error) { if (marker === renderDetail) body().innerHTML = errorBox(error); }
+}
 function scheduleAttention(data) {
   clearTimeout(homeTimer);
   if (!data.next_refresh) return;
@@ -351,6 +412,7 @@ function repositorySetup(setup) {
         ${problems}
       </div><div class="cluster">
         ${syncIssue || repair ? viewAnchor("View diagnostics","settings") : ""}
+        ${needsSetup && !repair ? button("Set up","setup-repo","plus","primary",attr("repo",repo.id)) : ""}
         ${button("Sync repository","sync-repo","refresh","",attr("repo",repo.id))}
       </div></div>
       ${needsSetup ? `<details class="setup-instructions"${repair ? " open" : ""}><summary>What to tell your project agent</summary>
@@ -406,6 +468,8 @@ async function project(marker, opts) {
       ["Open tasks",viewAnchor(num(summary.open_tasks),"project",{repo:item.repo,tab:"tasks"})],
       ["Human actions",viewAnchor(num(summary.human_tasks),"home",{repo:item.repo,human:1})],
       ["Recent changes",viewAnchor("View timeline","activity",{repo:item.repo,mode:"timeline"})],
+      branchFact(item),
+      ...githubFacts(item),
       ["Agents",`${num(summary.agents)} · ${num(summary.scheduled_agents)} scheduled`],
       ["Agent issues",viewAnchor(num(summary.agent_issues),"agents",{repo:item.repo,health:"issues"})],
       ["Important artifacts",viewAnchor(num(summary.important_artifacts),"artifacts",{repo:item.repo,important:1})],
@@ -428,14 +492,17 @@ async function project(marker, opts) {
     $('#profile-form input[name="port"]').focus({preventScroll:true});
   }
 }
-// The overview's second column: the dev server and saved links, or a shortcut to add them.
+// The overview's second column: GitHub, the dev server and saved links, with a shortcut to change them.
 function quickLinks(item) {
   const profile = item.repository.profile || {};
-  const links = [devServer(profile), ...(profile.links || []).map(link => external(link.url,link.label))].filter(Boolean);
+  const saved = profile.links || [];
+  const own = [devServer(profile), ...saved.map(link => external(link.url,link.label))].filter(Boolean);
+  const known = item.github_url && !saved.some(link => link.url.replace(/\/$/,"") === item.github_url);
+  const links = [known ? external(item.github_url,"GitHub") : "", ...own].filter(Boolean);
   const edit = pageUrl("project",{repo:item.repo,tab:"settings",edit:"links"});
   return `<section class="quick-links" aria-labelledby="quick-links-title"><h3 id="quick-links-title">Links</h3>
-    ${links.length ? `<ul>${links.map(link => `<li>${link}</li>`).join("")}</ul>
-      <a class="text-link inline" href="${escape(edit)}">Edit links ${icon("arrow")}</a>` :
+    ${links.length ? `<ul>${links.map(link => `<li>${link}</li>`).join("")}</ul>` : ""}
+    ${own.length ? `<a class="text-link inline" href="${escape(edit)}">Edit links ${icon("arrow")}</a>` :
     `<a class="button wrap" href="${escape(edit)}">${icon("plus")}Add server port, websites, social profiles and other links</a>`}</section>`;
 }
 // Display preferences and links stay in this installation. They are never written to the repository.
@@ -858,6 +925,8 @@ function settingsPage(data) {
         <input class="sr-only" type="checkbox" role="switch" id="dark-mode" ${document.documentElement.dataset.theme === "dark" ? "checked" : ""}>
         <span class="switch-track" aria-hidden="true"></span>
       </label></div>`)}
+    ${panel("Notifications",`<div class="panel-content"><label class="field-check"><input type="checkbox" id="notifications" ${notify.enabled() ? "checked" : ""} ${notify.supported() ? "" : "disabled"}> Show desktop notifications</label>
+      <p class="small muted">For new requests, blocked tasks, agents to check, pull requests and failing CI. A dashboard tab must stay open.</p></div>`)}
     ${panel("Connect repository",`<div class="panel-content"><form id="connect-form" class="setting-form">
       ${field("location","Local path or GitHub repository","text","","required maxlength=2048 placeholder='owner/repository or local path'")}
       ${field("branch","GitHub branch (optional)","text","","maxlength=180")}
@@ -926,6 +995,7 @@ function decisionForm(task) {
     ${field("human_minutes","Human minutes (optional)","number","","min=0 step=any")}
     <label class="field wide"><span>Response</span><textarea name="response" rows="3" maxlength="20000"
       placeholder="Record the outcome or instructions"></textarea></label>
+    <p id="follow-up-hint" class="small muted wide" ${actions[0][0] === "request_changes" ? "" : "hidden"}>This closes the review and opens a follow-up task titled with your first line.</p>
     ${field("result_url",task.action_type === "publish" ? "Published URL (optional)" : "Result URL (optional)","url")}
     ${field("follow_up_at","Follow-up (optional)","datetime-local")}
     <div class="cluster wide"><button type="submit" class="button primary">${icon("check")} Save action</button>
@@ -938,7 +1008,8 @@ function decisionHistory(task, scope) {
     ${task.writes?.some(w=>w.id===item.id) ? badge("Unconfirmed","amber") :
       item.resolution_source === "local_ui" ? '<span class="muted small">Local dashboard action</span>' : ""}</div>
     ${item.response ? `<p>${text(item.response)}</p>` : ""}
-    <div class="cluster">${external(item.result_url,"Open result")}
+    <div class="cluster">${item.follow_up_task?.id ? button("Open follow-up","open-task","link","",recordAttrs(task.repo,item.follow_up_task.id)) : ""}
+    ${external(item.result_url,"Open result")}
     ${item.human_minutes != null ? `<span class="small muted">${num(item.human_minutes)} min</span>` : ""}
     ${item.follow_up_at ? `<span class="small muted">Follow-up ${escape(dateLabel(item.follow_up_at,true))}</span>` : ""}</div></article>`).join(""),scope)
     : '<p class="muted small">No decisions recorded.</p>';
@@ -949,7 +1020,7 @@ function taskDetail(task) {
   const agent = state.agentOptions.find(a => a.id === task.agent_id);
   const scope = JSON.stringify(["task",task.repo,task.id]);
   const links = [
-    sourceLinks(task),
+    task.pending_follow_up ? "" : sourceLinks(task),
     ...(task.reports || []).map(report => button(report.path,"preview","file","",attr("repo",task.repo)+" "+attr("path",report.path))),
     ...(task.links || []).map(target => targetLink(target,task.repo)),
     ...(task.action_targets || []).map(target => targetLink(target,task.repo)),
@@ -974,11 +1045,13 @@ function taskDetail(task) {
     ${task.prepared_text ? panel("Prepared text",`<div class="panel-content"><pre id="prepared">${text(task.prepared_text)}</pre></div>`,button("Copy","copy","copy")) : ""}
     ${panel("Source and links",`<div class="panel-content">${pagedList("task-links","task sources and links",links,
       items => `<div class="stack">${items.join("")}</div>`,scope)}</div>`)}
+    ${task.pending_follow_up ? notice("This follow-up is local until the original review syncs. Open the linked review to check its status.","warning") : `
     ${panel("Record an action",`<div class="panel-content">${decisionForm(task)}</div>`)}
     <details class="panel"><summary class="panel-head"><h2>Change priority or due date</h2></summary><div class="panel-content">
       <form id="edit-form" class="forms" ${recordAttrs(task.repo,task.id)}>${select("priority","Priority",["P0","P1","P2","P3"],task.priority,true)}
         ${field("due_at","Due date","datetime-local",toLocalInput(task.due_at))}
         <div class="wide"><button type="submit" class="button">Save changes</button></div></form></div></details>
+    `}
     ${panel("Decision history",`<div class="panel-content">${decisionHistory(task,scope)}</div>`)}</div>`;
 }
 function artifactDetail(record) {
@@ -1111,6 +1184,8 @@ async function openRecord(kind, repo, id, options = {}) {
     if (marker !== renderDetail || !drawer.open) return;
     detail.innerHTML = kind === "task" ? taskDetail(data) : kind === "artifact" ? artifactDetail(data) : runDetail(data);
     restoreDraft(drawer);
+    const hint = $("#follow-up-hint",drawer);
+    if (hint) hint.hidden = $("#decision-form [name=action]",drawer).value !== "request_changes";
     if (back) $(".drawer-body",drawer).insertAdjacentHTML("afterbegin",back);
     if (!options.quiet) drawer.scrollTop = 0;
     if (options.focus) (options.focus === "decision" ? $("#decision-form select",drawer) : $(".drawer-head button",drawer))?.focus();
@@ -1225,7 +1300,7 @@ const status = monitorSync(request, async (changed) => {
   if (changed) await catalog();
   await render();
   return true;
-});
+}, notify);
 async function runSync(repo) {
   await request("sync",{}, {repo});
   feedback("Synchronization queued.");
@@ -1276,6 +1351,13 @@ async function render() {
 function closeDetail() { if (drawer.open) drawer.close(); }
 drawer.addEventListener("input",event=>rememberDraft(event.target.form));
 drawer.addEventListener("change",event=>rememberDraft(event.target.form));
+drawer.addEventListener("change",event => {
+  const form = event.target.form;
+  if (form?.id === "setup-form" && event.target.name === "instructions") openSetup(form.dataset.repo,event.target.checked);
+  if (form?.id === "decision-form" && event.target.name === "action") {
+    $("#follow-up-hint",form).hidden = event.target.value !== "request_changes";
+  }
+});
 drawer.addEventListener("close", () => { activeDetail = null; renderDetail++; });
 function navigated() {
   closeDetail();
@@ -1353,6 +1435,14 @@ content.addEventListener("input",event => {
 content.addEventListener("change",async event => {
   const control = event.target;
   try {
+    if (control.id === "notifications") {
+      control.disabled = true;
+      try { await notify.setEnabled(control.checked,request); }
+      finally { control.checked = notify.enabled(); control.disabled = false; }
+      feedback(control.checked ? "Notifications on." : Notification.permission === "denied" ? "Your browser blocks notifications for this page." : "Notifications off.");
+      status();
+      return;
+    }
     if (control.id === "dark-mode") {
       control.disabled = true;
       try {
@@ -1391,7 +1481,7 @@ content.addEventListener("toggle",event => {
 },true);
 document.addEventListener("submit",async event => {
   const form = event.target;
-  if (!["idea-form","reminder-form","task-filters","view-filters","connect-form","interval-form","decision-form","edit-form","profile-form"].includes(form.id)) return;
+  if (!["idea-form","reminder-form","task-filters","view-filters","connect-form","interval-form","decision-form","edit-form","profile-form","setup-form"].includes(form.id)) return;
   event.preventDefault();
   if (["task-filters","view-filters"].includes(form.id)) { captureFilters(form); return; }
   const values = Object.fromEntries(new FormData(form));
@@ -1410,8 +1500,17 @@ document.addEventListener("submit",async event => {
       const {repo,id,kind} = form.dataset;
       await updatePersonal(repo,id,kind,{remind_at:localIso(values.remind_at)});
     } else if (form.id === "connect-form") {
-      await request("repositories",{}, {...values,write_enabled:Boolean(values.write_enabled)});
-      feedback("Repository connected. Sync queued.");
+      const row = await request("repositories",{}, {...values,write_enabled:Boolean(values.write_enabled)});
+      form.reset();
+      feedback("Repository connected.");
+      await catalog(); await render(); await status();
+      const plan = await request("setup",{repo:row.id});
+      if (plan.needed) await openSetup(row.id,false,plan);
+    } else if (form.id === "setup-form") {
+      await request("setup",{}, {repo:form.dataset.repo,digest:form.dataset.digest,
+        instructions:Boolean(values.instructions),allow_public:Boolean(values.allow_public)});
+      closeDetail();
+      feedback("Repository set up.");
       await catalog(); await render(); await status();
     } else if (form.id === "profile-form") {
       const data = new FormData(form);
@@ -1469,6 +1568,8 @@ document.addEventListener("click",async event => {
       if (enabled && !window.confirm("Publish generated briefs during sync and after decisions? This updates managed brief files in the local checkout or commits them on an authorized GitHub branch.")) return;
       await request("repositories/briefs",{}, {repo,enabled});
       await render();
+    } else if (mode === "setup-repo") {
+      await openSetup(repo);
     } else if (mode === "show-instructions") {
       openInstructions();
     } else if (mode === "refresh-metadata") {

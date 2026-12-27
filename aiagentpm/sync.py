@@ -9,6 +9,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from . import followups
 from .database import Database, add_report_search, dirty_records, rebuild, remove_search
 from .profiles import clean as clean_profile, decoded, next_color
 from .protocol import (ACTIONS, CONTROL, OPTIONAL_CONTROL, ID, LEARNINGS, MAX_FILE, MAX_SCAN, SKILL_FILE, SKILLS, Diagnostic, block,
@@ -20,7 +21,7 @@ from .repositories import (Conflict, GitError, LocalRepository, ManagedRepositor
 LEDGER = '.aiagentpm/decisions.md'
 PROJECT = '.aiagentpm/project.md'
 # Bump when parsing or validation changes, so unchanged files are re-read on the next sync.
-INDEX_FORMAT = 9
+INDEX_FORMAT = 10
 REPOSITORIES = 'SELECT r.*,m.visibility FROM repositories r LEFT JOIN repository_metadata m ON m.repo=r.id'
 IDENTITY_CHANGED = ('GitHub now serves a different repository at this address than the one first connected. '
                     'Nothing is read or written. If you recreated or transferred it yourself, disconnect and reconnect it.')
@@ -492,9 +493,11 @@ class Service:
                            ('result_url', 'human_minutes', 'follow_up_at', 'changes')):
                         raise Conflict('This operation ID is already in use.')
                     return self.operation(dict(prior))
-                row = db.execute("SELECT payload,human FROM entities WHERE repo=? AND type='task' AND id=?", (repo, task)).fetchone()
+                row = db.execute("SELECT payload,human,path,line FROM entities WHERE repo=? AND type='task' AND id=?", (repo, task)).fetchone()
                 if not row:
                     raise LookupError('Task not found.')
+                if row['path'] == LEDGER and row['line'] == 0:
+                    raise Conflict('Sync the original review before recording an action on its follow-up.')
                 if db.execute("SELECT 1 FROM ledger WHERE repo=? AND id=?", (repo, key)).fetchone():
                     raise Conflict('This operation ID already belongs to a ledger decision.')
                 current = json.loads(row['payload'])
@@ -515,6 +518,11 @@ class Service:
                 payload = {'type': 'decision', 'id': key, 'project_id': current['project_id'], 'task_id': task,
                            'action': action, 'response': response, 'resolved_at': resolved_at, 'resolved_by': 'human',
                            'resolution_source': 'local_ui', 'resulting_status': ACTIONS[action]}
+                if action == 'request_changes':
+                    follow_up = followups.proposal(task, key, response)
+                    if db.execute("SELECT 1 FROM entities WHERE repo=? AND type='task' AND id=?", (repo, follow_up['id'])).fetchone():
+                        follow_up = followups.proposal(task, uuid.uuid4().hex, response)
+                    payload['follow_up_task'] = follow_up
                 for field in ('result_url', 'human_minutes', 'follow_up_at', 'changes'):
                     if body.get(field) is not None:
                         payload[field] = body[field]

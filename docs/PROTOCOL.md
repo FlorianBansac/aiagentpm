@@ -129,7 +129,7 @@ Requires `task_id`, `action`, and `resolved_at`. Record the actor and response w
 | `record` | Preserves the current state |
 | `edit` | Applies a `changes` object and preserves the current state |
 
-A completed review records the human response even when it is rejection or a request for changes. Use a new task for subsequent work when appropriate. The dashboard requires a response for approval, rejection, requesting changes, and recording a decision. Dashboard edits can change priority and due date.
+A completed review records the human response even when it is rejection or a request for changes. Use a new task for subsequent work when appropriate. A `request_changes` decision can name that task in `follow_up_task`, an object with `id` and `title`. Indexing then adds an open task with that ID, linked through `related_task_ids` and taking the reviewed task's agent and priority. A task record with the same ID takes precedence. The dashboard records a follow-up with each request for changes. Until the review syncs, the follow-up is marked unconfirmed and stays out of agent briefs and reports. Sync the review before recording an action on its follow-up. The dashboard requires a response for approval, rejection, requesting changes, and recording a decision. Dashboard edits can change priority and due date.
 
 ### Run
 

@@ -12,14 +12,15 @@ from importlib.resources import files
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from .export import report_html
-from . import observer
+from . import github, observer, setup
+from .alerts import alerts
 from .metrics import performance
 from .queries import Queries
 from .profiles import PALETTE
 from .repositories import Conflict, GitError, clean_message
 
 LOG = logging.getLogger(__name__)
-ASSETS = {'/improve.js': ('improve.js', 'text/javascript'), '/sync.js': ('sync.js', 'text/javascript'), '/ui.js': ('ui.js', 'text/javascript'), '/oversight.js': ('oversight.js', 'text/javascript'),
+ASSETS = {'/notify.js': ('notify.js', 'text/javascript'), '/improve.js': ('improve.js', 'text/javascript'), '/sync.js': ('sync.js', 'text/javascript'), '/ui.js': ('ui.js', 'text/javascript'), '/oversight.js': ('oversight.js', 'text/javascript'),
           '/': ('index.html', 'text/html'), '/style.css': ('style.css', 'text/css'),
           '/app.js': ('app.js', 'text/javascript'), '/instructions.js': ('instructions.js', 'text/javascript'),
           '/markdown.js': ('markdown.js', 'text/javascript'),
@@ -42,6 +43,8 @@ class Worker:
         self.service = service
         self.jobs = queue.Queue(maxsize=250)
         self.stop = threading.Event()
+        self.synced = threading.Event()
+        self.activity_repos = set()
         self.active = False
         self.sync_queued = False
         self.guard = threading.Lock()
@@ -49,6 +52,27 @@ class Worker:
             self.submit('sync')
         self.thread = threading.Thread(target=self.run, name='aiagentpm-sync', daemon=True)
         self.thread.start()
+        # Slow GitHub answers must not hold up syncing or saving decisions, so they have their own thread.
+        self.watcher = threading.Thread(target=self.watch, name='aiagentpm-github', daemon=True)
+        self.watcher.start()
+
+    def watch(self):
+        """After each sync, read pull requests and CI for repositories GitHub has confirmed."""
+        while not self.stop.is_set():
+            if not self.synced.wait(1):
+                continue
+            with self.guard:
+                self.synced.clear()
+                keys, self.activity_repos = self.activity_repos, set()
+            for key in sorted(keys):
+                if self.stop.is_set():
+                    return
+                try:
+                    metadata = self.service.metadata(key)
+                    if metadata['visibility'] and not metadata.get('error'):
+                        github.refresh(self.service, key)
+                except Exception as exc:
+                    LOG.error('Reading GitHub activity failed (%s).', type(exc).__name__)
 
     def submit(self, mode, key=None, confirm=False):
         with self.guard:
@@ -74,7 +98,10 @@ class Worker:
             self.active = True
             try:
                 if mode == 'sync':
-                    self.service.sync(key)
+                    results = self.service.sync(key)
+                    with self.guard:
+                        self.activity_repos.update(row['id'] for row in results if row['status'] == 'synced')
+                        self.synced.set()
                     self.service.flush(repo=key)
                     self.service.publish_briefs(key, automatic=True)
                     last = monotonic()
@@ -130,6 +157,7 @@ class LocalServer(ThreadingHTTPServer):
         if hasattr(self, 'worker'):
             self.worker.stop.set()
             self.worker.thread.join(timeout=2)
+            self.worker.watcher.join(timeout=2)
         super().server_close()
 
 
@@ -359,6 +387,10 @@ class Handler(BaseHTTPRequestHandler):
             self._full(200, report_html(query, opts).encode('utf-8'), 'text/html',
                        disposition='attachment; filename="aiagentpm-performance.html"', report=True)
             return
+        elif path == '/api/alerts':
+            output = alerts(query)
+        elif path == '/api/setup':
+            output = setup.preview(service, repo, instructions=opts.get('instructions') == '1')
         elif path == '/api/status':
             output = service.status() | {'active':self.server.worker.busy()}
         elif path == '/api/diagnostics':
@@ -419,6 +451,11 @@ class Handler(BaseHTTPRequestHandler):
                                    write=body.get('write_enabled') is True)
             worker.submit('sync', row['id'])
             self._json(row, 201)
+        elif path == '/api/setup':
+            if type(body.get('instructions', False)) is not bool or type(body.get('allow_public', False)) is not bool:
+                raise ValueError('Choose the setup options.')
+            self._json(setup.apply(service, repo, instructions=body.get('instructions', False),
+                                   digest=body.get('digest'), allow_public=body.get('allow_public', False)), 201)
         elif path == '/api/repositories/remove':
             service.remove(repo)
             self._json({'removed': True})
